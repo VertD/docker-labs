@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrailNotes · Журнал маршрутов</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 16px/1.5 system-ui, sans-serif;
+      color: #23322a;
+      background: #f5f4ec;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(94%, 68rem); margin: 0 auto; padding: 3.5rem 1rem; }
+    header {
+      padding: 2rem clamp(1.25rem, 5vw, 3rem);
+      border-radius: 1.5rem;
+      background: #19382c;
+      color: #f7f0db;
+    }
+
+    header p { margin: .25rem 0 0; color: #c9dbc6; }
+    h1 { margin: 0; font: bold clamp(2.5rem, 7vw, 4.5rem)/1.1 Georgia, serif; }
+    h2 { margin: 0 0 1rem; font-size: 1.25rem; }
+    .content {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+      gap: 1.25rem;
+      margin-top: 1.25rem;
+      align-items: start;
+    }
+
+    section {
+      background: #fffdf6;
+      border: 1px solid #dfe1d5;
+      border-radius: 1.25rem;
+      padding: 1.5rem;
+    }
+
+    label { display: block; margin-top: .75rem; font-weight: 600; }
+    input, textarea, button { font: inherit; }
+    input, textarea {
+      display: block;
+      width: 100%;
+      margin-top: .25rem;
+      padding: .6rem .75rem;
+      border: 1px solid #9cac9f;
+      border-radius: .5rem;
+      color: inherit;
+      background: #fff;
+    }
+
+    textarea { resize: vertical; }
+    button {
+      margin-top: 1rem;
+      padding: .65rem 1rem;
+      border: 0;
+      border-radius: .5rem;
+      color: white;
+      background: #245641;
+      cursor: pointer;
+    }
+
+    button:disabled { opacity: .65; cursor: wait; }
+    #message { margin-bottom: 0; }
+    #message:empty { margin: 0; }
+    #notes { list-style: none; margin: 0; padding: 0; }
+    #notes li { padding: .75rem 0; overflow-wrap: anywhere; }
+    #notes li + li { border-top: 1px solid #dfe1d5; }
+    #notes p { margin: .25rem 0 0; white-space: pre-wrap; }
+    #notes time { display: block; margin-top: .35rem; color: #4a6054; font-size: .85rem; }
+    @media (max-width: 42rem) {
+      main { padding-top: 1.25rem; }
+      .content { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>TrailNotes</h1>
+      <p>Журнал маршрутов</p>
+    </header>
+    <div class="content">
+      <section>
+        <h2>Новая запись</h2>
+        <form id="note-form">
+          <label for="title">Название маршрута</label>
+          <input id="title" name="title" maxlength="100" required>
+          <label for="details">Заметка о маршруте</label>
+          <textarea id="details" name="details" rows="4" maxlength="500"></textarea>
+          <button>Сохранить</button>
+        </form>
+        <p id="message" role="status"></p>
+      </section>
+      <section>
+        <h2>Последние записи</h2>
+        <p id="list-status" role="status">Загружаем записи…</p>
+        <ul id="notes"></ul>
+      </section>
+    </div>
+  </main>
+  <script>
+    const form = document.querySelector('#note-form');
+    const button = form.querySelector('button');
+    const notes = document.querySelector('#notes');
+    const message = document.querySelector('#message');
+    const listStatus = document.querySelector('#list-status');
+    const dateFormat = new Intl.DateTimeFormat('ru', { dateStyle: 'medium' });
+
+    async function loadNotes() {
+      try {
+        const response = await fetch('/api/notes');
+        if (!response.ok) throw new Error('Не удалось загрузить записи.');
+        const entries = await response.json();
+        notes.replaceChildren();
+        for (const entry of entries) {
+          const item = document.createElement('li');
+          const title = document.createElement('strong');
+          title.textContent = entry.title;
+          item.append(title);
+          if (entry.details) {
+            const details = document.createElement('p');
+            details.textContent = entry.details;
+            item.append(details);
+          }
+          const date = document.createElement('time');
+          date.dateTime = entry.created_at;
+          date.textContent = dateFormat.format(new Date(entry.created_at));
+          item.append(date);
+          notes.append(item);
+        }
+        listStatus.textContent = entries.length ? '' : 'Здесь появятся маршруты, которые вы сохраните.';
+        listStatus.hidden = entries.length > 0;
+      } catch {
+        listStatus.hidden = false;
+        listStatus.textContent = 'Не удалось загрузить записи.';
+      }
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      message.textContent = '';
+      try {
+        const response = await fetch('/api/notes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        });
+        if (!response.ok) throw new Error((await response.json()).error);
+        form.reset();
+        message.textContent = 'Запись сохранена.';
+        await loadNotes();
+      } catch (error) {
+        message.textContent = error.message || 'Не удалось сохранить запись.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    loadNotes();
+  </script>
+</body>
+</html>
