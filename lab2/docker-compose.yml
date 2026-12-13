@@ -1,0 +1,54 @@
+name: docker-labs-lab2
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: docker-labs-lab2-postgres
+    env_file: .env
+    networks: [trailnotes]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  init:
+    image: trailnotes:lab2
+    pull_policy: never
+    container_name: docker-labs-lab2-init
+    env_file: .env
+    networks: [trailnotes]
+    command: ["init"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    build:
+      context: ..
+      dockerfile: lab2/Dockerfile
+    image: trailnotes:lab2
+    container_name: docker-labs-lab2-app
+    env_file: .env
+    networks: [trailnotes]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${TRAILNOTES_PORT}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/readyz', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
+
+networks:
+  trailnotes:
+    driver: bridge

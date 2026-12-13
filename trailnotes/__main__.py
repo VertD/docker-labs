@@ -1,8 +1,9 @@
+import argparse
 import json
 import logging
 import os
 import signal
-import sqlite3
+import time
 from contextlib import closing
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,25 +11,55 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-DATABASE = os.getenv("SQLITE_PATH", "/data/trailnotes.sqlite3")
+POSTGRES_HOST = os.getenv("POSTGRES_HOST")
 INDEX = Path(__file__).with_name("index.html")
 MAX_BODY_SIZE = 8 * 1024
 
+if POSTGRES_HOST:
+    import psycopg as db
+
+    SQL_PLACEHOLDERS = "(%(id)s, %(title)s, %(details)s, %(created_at)s)"
+else:
+    import sqlite3 as db
+
+    SQL_PLACEHOLDERS = "(:id, :title, :details, :created_at)"
+
+
+def connect():
+    if not POSTGRES_HOST:
+        return db.connect(os.getenv("SQLITE_PATH", "/data/trailnotes.sqlite3"))
+    return db.connect(
+        host=POSTGRES_HOST,
+        dbname=os.environ["POSTGRES_DB"],
+        user=os.environ["POSTGRES_USER"],
+        password=os.environ["POSTGRES_PASSWORD"],
+        connect_timeout=3,
+    )
+
 
 def initialize():
-    with closing(sqlite3.connect(DATABASE)) as conn:
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS notes (
-                id TEXT PRIMARY KEY,
-                title TEXT NOT NULL,
-                details TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-        """)
+    for attempt in range(1, 31):
+        try:
+            with closing(connect()) as conn, conn:
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS notes (
+                        id TEXT PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        details TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                """)
+            logging.info("Notes schema is ready")
+            return
+        except db.OperationalError:
+            if not POSTGRES_HOST or attempt == 30:
+                raise
+            logging.info("Waiting for PostgreSQL (%s/30)", attempt)
+            time.sleep(2)
 
 
 def read_notes():
-    with closing(sqlite3.connect(DATABASE)) as conn:
+    with closing(connect()) as conn:
         rows = conn.execute(
             "SELECT id, title, details, created_at FROM notes ORDER BY created_at DESC, id LIMIT 100"
         )
@@ -78,11 +109,16 @@ class TrailNotesHandler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 self.respond(200, INDEX.read_bytes(), "text/html")
+            elif path == "/readyz":
+                with closing(connect()) as conn:
+                    conn.execute("SELECT 1 FROM notes LIMIT 1")
+                storage = "PostgreSQL" if POSTGRES_HOST else "SQLite"
+                self.respond(200, {"status": "ready", "storage": storage})
             elif path == "/api/notes":
                 self.respond(200, read_notes())
             else:
                 self.respond(404, {"error": "Страница не найдена"})
-        except sqlite3.Error:
+        except db.Error:
             self.storage_error()
 
     def do_POST(self):
@@ -99,12 +135,12 @@ class TrailNotesHandler(BaseHTTPRequestHandler):
             return self.respond(400, {"error": "Укажите название (1–100 символов) и описание (до 500 символов)"})
 
         try:
-            with closing(sqlite3.connect(DATABASE)) as conn, conn:
+            with closing(connect()) as conn, conn:
                 conn.execute(
-                    "INSERT INTO notes (id, title, details, created_at) VALUES (:id, :title, :details, :created_at)",
+                    f"INSERT INTO notes (id, title, details, created_at) VALUES {SQL_PLACEHOLDERS}",
                     note,
                 )
-        except sqlite3.Error:
+        except db.Error:
             return self.storage_error()
         self.respond(201, note)
 
@@ -115,11 +151,16 @@ def stop(_signum, _frame):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    initialize()
-    signal.signal(signal.SIGTERM, stop)
-    with ThreadingHTTPServer(("0.0.0.0", 8080), TrailNotesHandler) as server:
-        logging.info("TrailNotes is listening on port 8080")
-        server.serve_forever()
+    parser = argparse.ArgumentParser(description="TrailNotes")
+    parser.add_argument("command", nargs="?", choices=("serve", "init"), default="serve")
+    command = parser.parse_args().command
+    if command == "init" or not POSTGRES_HOST:
+        initialize()
+    if command == "serve":
+        signal.signal(signal.SIGTERM, stop)
+        with ThreadingHTTPServer(("0.0.0.0", 8080), TrailNotesHandler) as server:
+            logging.info("TrailNotes is listening on port 8080")
+            server.serve_forever()
 
 
 if __name__ == "__main__":
