@@ -13,3 +13,7 @@ TrailNotes — журнал пеших маршрутов. Пользовате�
 ## [Лабораторная работа 2. Docker Compose](lab2/README.md)
 
 Запускаем TrailNotes с PostgreSQL. Одноразовый контейнер создаёт таблицу перед стартом веб-сервера. [Конфигурация Compose](lab2/docker-compose.yml) и [Dockerfile](lab2/Dockerfile).
+
+## [Лабораторная работа 3. Nextcloud в Kubernetes](lab3/README.md)
+
+Разворачиваем Nextcloud и PostgreSQL в локальном кластере kind. Проверяем пробы и выясняем, что происходит с данными при пересоздании Pod базы.
