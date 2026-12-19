@@ -109,6 +109,8 @@ class TrailNotesHandler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 self.respond(200, INDEX.read_bytes(), "text/html")
+            elif path == "/livez":
+                self.respond(200, {"status": "alive"})
             elif path == "/readyz":
                 with closing(connect()) as conn:
                     conn.execute("SELECT 1 FROM notes LIMIT 1")
