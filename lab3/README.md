@@ -4,10 +4,11 @@
 
 ## Манифесты
 
-- [config.yaml](manifests/config.yaml) — вынес настройки Nextcloud в `nextcloud-config`, имя базы — в `postgres-config`. Контейнеры получают переменные через `envFrom`.
-- [secret.yaml](manifests/secret.yaml) — перенес `POSTGRES_USER` и `POSTGRES_PASSWORD` в Secret `postgres-credentials`. Учётные данные администратора хранятся в `nextcloud-admin`. Пароли учебные.
+- [config.yaml](manifests/config.yaml) и [secret.yaml](manifests/secret.yaml) — PostgreSQL использует только `postgres-config` и `postgres-credentials`. Nextcloud и его init-контейнер получают параметры подключения из `nextcloud-config` и `nextcloud-credentials`. Только основной контейнер получает `nextcloud-admin`.
 - [postgres.yaml](manifests/postgres.yaml) — создал Deployment и Service `postgres`. Готовность базы проверяет `pg_isready`. Данные хранятся в `emptyDir`.
 - [nextcloud.yaml](manifests/nextcloud.yaml) — создал Deployment, Service и PVC для файлов и конфигурации Nextcloud. Перед запуском init-контейнер выполняет `SELECT 1` до первого успешного ответа PostgreSQL. Для `startupProbe` и `livenessProbe` используем `/status.php`, для `readinessProbe` — `/index.php/login`.
+
+Имя базы, логин и учебный пароль в настройках Nextcloud и PostgreSQL должны совпадать.
 
 ## Запуск и проверка
 
@@ -22,7 +23,7 @@ kubectl rollout status deployment/nextcloud -n lab3-test --timeout=300s
 kubectl get deploy,pod,svc,pvc,configmap,secret -n lab3-test
 ```
 
-Оба Pod готовы (`1/1`), том Nextcloud подключён (`Bound`).
+Оба Pod готовы (`1/1`), том Nextcloud подключён (`Bound`). На скриншоте показан первый запуск до выделения отдельного Secret `nextcloud-credentials`.
 
 ![Ресурсы Kubernetes в lab3-test](screenshots/resources.png)
 

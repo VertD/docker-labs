@@ -11,6 +11,7 @@ metadata:
   name: nextcloud-config
 data:
   POSTGRES_HOST: postgres
+  POSTGRES_DB: nextcloud
   NEXTCLOUD_UPDATE: "1"
   NEXTCLOUD_TRUSTED_DOMAINS: "localhost 127.0.0.1"
   NEXTCLOUD_INIT_HTACCESS: "true"
