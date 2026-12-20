@@ -47,7 +47,7 @@ spec:
             - configMapRef:
                 name: trailnotes-config
             - secretRef:
-                name: postgres-credentials
+                name: trailnotes-credentials
           resources:
             requests:
               cpu: 25m
@@ -70,7 +70,7 @@ spec:
             - configMapRef:
                 name: trailnotes-config
             - secretRef:
-                name: postgres-credentials
+                name: trailnotes-credentials
           livenessProbe:
             httpGet:
               path: /livez

@@ -4,7 +4,7 @@
 
 - [TrailNotes](manifests/trailnotes.yaml) и init-контейнер `init-schema` используют один образ. Перед запуском приложения `init-schema` создаёт таблицу `notes`. Liveness-проба проверяет HTTP-сервер через `/livez`, readiness-проба — доступность таблицы через `/readyz`.
 - [PostgreSQL](manifests/postgres.yaml) хранит данные на постоянном томе с PVC `postgres-data`.
-- Адрес и имя базы вынесли в [ConfigMap](manifests/config.yaml), логин и учебный пароль — в [Secret](manifests/secret.yaml).
+- У каждого сервиса свои [ConfigMap](manifests/config.yaml) и [Secret](manifests/secret.yaml). TrailNotes и `init-schema` используют `trailnotes-config` и `trailnotes-credentials`, PostgreSQL — `postgres-config` и `postgres-credentials`. Имя базы, логин и учебный пароль в обеих парах должны совпадать.
 - Оба Pod получили метку `app.kubernetes.io/part-of: trailnotes`. Метка `app.kubernetes.io/component` различает приложение (`web`) и базу (`database`).
 
 ## Запуск

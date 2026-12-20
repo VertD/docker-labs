@@ -52,7 +52,7 @@ spec:
               containerPort: 5432
           envFrom:
             - configMapRef:
-                name: trailnotes-config
+                name: postgres-config
             - secretRef:
                 name: postgres-credentials
           startupProbe:
